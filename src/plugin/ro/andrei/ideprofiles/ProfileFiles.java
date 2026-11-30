@@ -2,6 +2,7 @@ package ro.andrei.ideprofiles;
 
 import com.google.gson.*;
 import com.intellij.openapi.application.PathManager;
+import com.intellij.openapi.util.SystemInfo;
 import java.io.*;
 import java.nio.channels.*;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +77,8 @@ public final class ProfileFiles {
   public static void cloneTree(Path source,Path target) throws IOException,InterruptedException {
     if(Files.isSymbolicLink(source)) throw new IOException("Shared symlink is not an isolated snapshot: "+source);
     Files.createDirectories(target.getParent());
-    Process p=new ProcessBuilder("/bin/cp","-cRp",source.toString(),target.toString()).redirectErrorStream(true).start();
+    String cloneOption=SystemInfo.isMac?"-cRp":"-Rp";
+    Process p=new ProcessBuilder("/bin/cp",cloneOption,source.toString(),target.toString()).redirectErrorStream(true).start();
     String output=new String(p.getInputStream().readAllBytes(),StandardCharsets.UTF_8);
     if(p.waitFor()!=0) throw new IOException("Cannot clone "+source.getFileName()+": "+output);
   }

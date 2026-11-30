@@ -66,7 +66,13 @@ python3 pack.py
 
 There are eight Java suites covering the exact IDE opening bytecode, unsupported fingerprint and missing-bridge recovery, plugin selection/dependencies, snapshot independence and migration, Dock failure/retry behavior, and the 2026.3 Home exception. Cursor tests cover language/dependency selection, independent state, manual choices, workspace scope and rollback. The installer additionally runs the **installed** agent against the real SDK class and the installed Cursor bundle in isolated Java/LaTeX/Python native hosts. The generated integration workspaces are synthetic; normal workspace/global settings are not used for that check.
 
-See [MAINTENANCE.md](MAINTENANCE.md), [dependencies.json](dependencies.json), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This release targets the inspected IntelliJ 2026.3 SDK APIs and was prepared on build `263.7307.200`; an IDE update may need a source adjustment. A new target fingerprint is only installed after compilation and JVM verification succeed. Cursor internal APIs can change; unsupported shapes stop enablement writes.
+### IntelliJ compatibility and ZIP updates
+
+Automatic Project Plugins 0.2.1 (`ro.andrei.ideprofiles`) targets IntelliJ IDEA 2026.3 starting at build `263.7307.200`, through patches of branch `263`. The distributable is built against the minimum supported SDK. The agent activates only if the installed `ProjectManagerImpl` matches its recorded class fingerprint. If an IDE patch changes that class, rerun the GitHub installer to compile and test the agent for the patched IDE. A new platform branch requires a compatibility review.
+
+Use the GitHub source installer above for a fresh install or a complete update. It installs the plugin, agent and bridge together and keeps IDE settings, VM flags and per-project profiles. With an agent already verified for your IDE, you can update the companion using **Settings → Plugins → ⚙ → Install Plugin from Disk** and `automatic-project-plugins-0.2.1.zip`. Restart IntelliJ when prompted. A companion updated from disk may need manual updates. A future Marketplace listing or a GitHub-hosted custom plugin repository could provide companion updates through the IDE. Either channel would still need a separate way to install and verify the agent and bridge.
+
+See [MAINTENANCE.md](MAINTENANCE.md), [dependencies.json](dependencies.json), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Cursor internal APIs can change; unsupported shapes stop enablement writes.
 
 ## Removal and rollback
 

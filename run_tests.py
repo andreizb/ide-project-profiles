@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import subprocess,json,tempfile,zipfile,shutil,argparse,os
+from build import idea_sdk
 
 root=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser()
 parser.add_argument('--catalog',type=Path,default=root/'tests/fixtures/catalog.json')
 args=parser.parse_args()
-ide=Path(os.environ.get('IDE_PROFILES_IDEA_APP','/Applications/IntelliJ IDEA.app'))/'Contents'
+ide,java_bin,_=idea_sdk()
 lib=ide/'lib'
-java_bin=ide/'jbr/Contents/Home/bin'
-cp=':'.join([str(root/'build/plugin'),str(root/'build/bridge')]+[str(p) for p in lib.glob('*.jar')])
+cp=':'.join([str(root/'dist/automatic-project-plugins/lib/automatic-project-plugins.jar'),str(root/'dist/profile-bridge.jar')]+[str(p) for p in lib.glob('*.jar')])
 classes=['PolicyTests','StorageTests','AgentVerification','CatalogTests','AgentInactiveVerification','AgentFailureVerification','DockHandoffTests','WelcomeProjectTests']
 compile=subprocess.run([str(java_bin/'javac'),'--release','21','-cp',cp,'-d',str(root/'build/tests')]+[str(root/'tests'/(c+'.java')) for c in classes])
 if compile.returncode:raise SystemExit(compile.returncode)

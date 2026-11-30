@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build, install, verify and maintain IDE Project Profiles without a retained checkout."""
 from pathlib import Path
-import argparse,datetime,hashlib,json,os,shutil,subprocess,sys,tempfile,time,zipfile
+import datetime,hashlib,json,os,shutil,subprocess,sys,tempfile,zipfile,xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parent
 HOME=Path.home()
@@ -10,6 +10,8 @@ IDE=Path(os.environ.get('IDE_PROFILES_IDEA_APP','/Applications/IntelliJ IDEA.app
 CURSOR=Path(os.environ.get('IDE_PROFILES_CURSOR_APP','/Applications/Cursor.app'))/'Contents/Resources/app/bin/cursor'
 AGENTS=HOME/'Library/LaunchAgents/intellij-project-profiles'
 REPO='https://github.com/andreizb/ide-project-profiles'
+PLUGIN_ID='ro.andrei.ideprofiles'
+PLUGIN_JAR=Path('lib/automatic-project-plugins.jar')
 
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def run(args,**kw):return subprocess.run([str(a) for a in args],check=True,**kw)
@@ -26,6 +28,17 @@ def atomic(p,data):
 def write_json(p,d):atomic(p,(json.dumps(d,indent=2)+'\n').encode())
 def ide_info():return json.loads((IDE/'Resources/product-info.json').read_text())
 def config_dir():return HOME/'Library/Application Support/JetBrains'/ide_info()['dataDirectoryName']
+def plugin_descriptor(path):
+ with zipfile.ZipFile(path) as archive:descriptor=ET.fromstring(archive.read('META-INF/plugin.xml'))
+ if descriptor.findtext('id')!=PLUGIN_ID:raise RuntimeError('Unexpected IntelliJ plugin identity.')
+ return descriptor
+def plugin_supports(descriptor,build):
+ bounds=descriptor.find('idea-version').attrib
+ version=tuple(map(int,build.split('.')))
+ since=tuple(map(int,bounds['since-build'].split('.')))
+ until=bounds['until-build']
+ if until.endswith('.*'):return since<=version and version[0]<=int(until[:-2])
+ return since<=version<=tuple(map(int,until.split('.')))
 def vm_file():
  override=os.environ.get('IDEA_VM_OPTIONS')
  if not override:
@@ -55,12 +68,17 @@ class InstalledAgentProbe {public static void main(String[] a)throws Exception {
 def verify():
  receipt=json.loads((SUPPORT/'installation.json').read_text())
  if 'intellij' in receipt:
-  d=receipt['intellij'];info=ide_info();assert info['buildNumber']==d['build'],'IDE updated: rerun the GitHub installer'
+  d=receipt['intellij'];info=ide_info()
   for name,sha in d['sha256'].items():assert digest(Path(name))==sha,'Installed artifact differs: '+name
+  installed_plugin=config_dir()/'plugins/automatic-project-plugins'/PLUGIN_JAR
+  assert installed_plugin.is_file(),'Plugin missing from the current IDEA configuration: rerun the GitHub installer'
+  descriptor=plugin_descriptor(installed_plugin)
+  assert plugin_supports(descriptor,info['buildNumber']),'IDE outside the installed plugin range: rerun the GitHub installer when a compatible version is available'
   flag='-javaagent:'+str(AGENTS/'profile-agent.jar');vm=Path(d['vmOptions'])
   assert vm.read_text().splitlines().count(flag)==1,'Agent startup option is missing or duplicated'
   with zipfile.ZipFile(AGENTS/'profile-agent.jar') as z:target=dict(l.split('=',1) for l in z.read('target.properties').decode().splitlines())
-  with zipfile.ZipFile(IDE/'lib/intellij.platform.ide.impl.jar') as z:assert hashlib.sha256(z.read('com/intellij/openapi/project/impl/ProjectManagerImpl.class')).hexdigest()==target['sha256']
+  with zipfile.ZipFile(IDE/'lib/intellij.platform.ide.impl.jar') as z:
+   assert hashlib.sha256(z.read('com/intellij/openapi/project/impl/ProjectManagerImpl.class')).hexdigest()==target['sha256'],'IDE opening class changed: rerun the GitHub installer'
   core_probe()
  if 'cursor' in receipt:
   d=receipt['cursor'];registry=json.loads((HOME/'.cursor/extensions/extensions.json').read_text());entry=next(e for e in registry if e['identifier']['id'].lower()==d['id'])
@@ -80,6 +98,10 @@ def install():
  env=os.environ.copy();env['npm_config_cache']=str(ROOT/'.npm-cache');env['TMPDIR']=str(ROOT/'.tmp');Path(env['TMPDIR']).mkdir(exist_ok=True)
  if info:
   run([sys.executable,ROOT/'build.py'],env=env);run([sys.executable,ROOT/'run_tests.py'],env=env)
+  descriptor=plugin_descriptor(ROOT/'dist/automatic-project-plugins'/PLUGIN_JAR)
+  if not plugin_supports(descriptor,info['buildNumber']):raise RuntimeError('Built plugin does not support this IntelliJ build.')
+ else:
+  descriptor=ET.parse(ROOT/'src/plugin/META-INF/plugin.xml').getroot()
  if has_cursor:
   if not shutil.which('npm') or not shutil.which('node'):raise RuntimeError('Node.js 22+ and npm are required for the Cursor source build.')
   run(['npm','ci','--ignore-scripts','--no-audit','--no-fund'],cwd=ROOT/'cursor',env=env)
@@ -89,24 +111,24 @@ def install():
  stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f');backup=SUPPORT/'backups'/stamp;backup.mkdir(mode=0o700,parents=True)
  previous=SUPPORT/'installation.json'
  if previous.exists():shutil.copy2(previous,backup/'installation.json')
- result={'version':'0.2.0','repository':REPO,'sourceCommit':os.environ.get('IDE_PROFILES_SOURCE_COMMIT','local-development'),'installedAt':stamp,'backup':str(backup)}
+ result={'version':descriptor.findtext('version'),'repository':REPO,'sourceCommit':os.environ.get('IDE_PROFILES_SOURCE_COMMIT','local-development'),'installedAt':stamp,'backup':str(backup)}
  if info:
   AGENTS.mkdir(parents=True,exist_ok=True,mode=0o700);config=config_dir();vm=vm_file();old=vm.read_bytes() if vm.exists() else b''
   (backup/'idea.vmoptions').write_bytes(old)
   target=config/'plugins/automatic-project-plugins'
+  stage=target.with_name('.automatic-project-plugins-installing')
+  if stage.exists():raise RuntimeError('A prior plugin installation staging directory exists; inspect it first.')
   if target.exists():shutil.copytree(target,backup/'automatic-project-plugins')
+  shutil.copytree(ROOT/'dist/automatic-project-plugins',stage)
   for name in ['profile-agent.jar','profile-bridge.jar']:
    if (AGENTS/name).exists():shutil.copy2(AGENTS/name,backup/name)
    atomic(AGENTS/name,(ROOT/'dist'/name).read_bytes())
-  stage=target.with_name('.automatic-project-plugins-installing')
-  if stage.exists():raise RuntimeError('A prior plugin installation staging directory exists; inspect it first.')
-  shutil.copytree(ROOT/'dist/automatic-project-plugins',stage)
   if target.exists():shutil.rmtree(target)
   stage.rename(target)
   lines=[l for l in old.decode().splitlines() if not(l.startswith('-javaagent:') and '/intellij-project-profiles/profile-agent.jar' in l)];lines.append('-javaagent:'+str(AGENTS/'profile-agent.jar'));atomic(vm,('\n'.join(lines)+'\n').encode())
   marker=config/'macos-priority.enabled'
   if not marker.exists():atomic(marker,b'IDE shortcut policy enabled; macOS preferences remain untouched.\n')
-  result['intellij']={'build':info['buildNumber'],'vmOptions':str(vm),'sha256':{str(p):digest(p) for p in [AGENTS/'profile-agent.jar',AGENTS/'profile-bridge.jar',target/'lib/automatic-project-plugins.jar']}}
+  result['intellij']={'build':info['buildNumber'],'id':descriptor.findtext('id'),'version':descriptor.findtext('version'),'vmOptions':str(vm),'sha256':{str(p):digest(p) for p in [AGENTS/'profile-agent.jar',AGENTS/'profile-bridge.jar',target/PLUGIN_JAR]}}
   # Retain compatibility with the earlier local uninstall helper, without obsolete source paths.
   write_json(AGENTS/'installation.json',{'installedAt':stamp,'ideBuild':info['buildNumber'],'agent':str(AGENTS/'profile-agent.jar'),'pluginDirectory':str(target),'vmOptions':str(vm),'vmOptionsBackup':str(backup/'idea.vmoptions'),'originalVmOptionsSha256':hashlib.sha256(old).hexdigest(),'installedVmOptionsSha256':digest(vm),'artifacts':{n:digest(AGENTS/n) for n in ['profile-agent.jar','profile-bridge.jar']}})
  if has_cursor:

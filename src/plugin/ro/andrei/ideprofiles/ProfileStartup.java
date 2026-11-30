@@ -11,11 +11,8 @@ public final class ProfileStartup implements ApplicationInitializedListener {
   private static final Logger LOG=Logger.getInstance(ProfileStartup.class);
   @Override public Object execute(Continuation<? super Unit> continuation) {
     try {
-      String expected=System.getProperty("ideprofiles.expectedBuild");
-      if(expected!=null&&!expected.equals(ApplicationInfo.getInstance().getBuild().asStringWithoutProductCode())) {
-        ProfileRouter.error("Automatic Project Plugins needs rebuilding for this IntelliJ update. Projects will open normally until it is updated.");
-        return Unit.INSTANCE;
-      }
+      // The IDE checks the ZIP's build range. The agent separately checks the
+      // actual class bytes, which can be identical across patch releases.
       if(!ProfileBridge.agentStatus.equals("active")&&!ProfileBridge.agentStatus.equals("waiting-for-project-manager")) {
         ProfileRouter.error("The opening agent is inactive ("+ProfileBridge.agentStatus+"). Automatic profiles have not been applied.");
         return Unit.INSTANCE;
