@@ -29,7 +29,6 @@ public final class ProfileAgent {
     instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(jar.resolveSibling("profile-bridge.jar").toFile()));
     Properties expected = new Properties();
     try (InputStream in = ProfileAgent.class.getResourceAsStream("/target.properties")) { expected.load(in); }
-    System.setProperty("ideprofiles.expectedBuild",expected.getProperty("build"));
     ro.andrei.ideprofiles.bridge.ProfileBridge.agentStatus = "waiting-for-project-manager";
     instrumentation.addTransformer(new ClassFileTransformer() {
       @Override public byte[] transform(ClassLoader loader, String name, Class<?> redefining,

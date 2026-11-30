@@ -1,9 +1,15 @@
 name: Source checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '42 5 * * 1'
 permissions:
   contents: read
 jobs:
   cursor-and-installer:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -16,3 +22,29 @@ jobs:
         working-directory: cursor
       - run: bash -n install.sh && python3 -m py_compile manage.py build.py run_tests.py cursor/pack.py cursor/verify_host.py
       - run: python3 tests/test_installer_transport.py
+  intellij-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Baseline IDEA and distribution ZIP
+        run: python3 tests/check_intellij.py baseline "$RUNNER_TEMP/intellij-checks"
+      - name: Latest stable IDEA
+        run: python3 tests/check_intellij.py stable "$RUNNER_TEMP/intellij-checks"
+      - name: Upload verified IntelliJ ZIP
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: automatic-project-plugins
+          path: ${{ runner.temp }}/intellij-checks/automatic-project-plugins-*.zip
+          if-no-files-found: error
+      - name: Newer IDEA EAP or RC
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 tests/check_intellij.py eap "$RUNNER_TEMP/intellij-checks"
+      - name: Upload Plugin Verifier reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: intellij-plugin-verifier
+          path: ${{ runner.temp }}/intellij-checks/reports
+          if-no-files-found: warn

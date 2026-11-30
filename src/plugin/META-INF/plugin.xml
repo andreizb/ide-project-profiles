@@ -1,10 +1,10 @@
 <idea-plugin require-restart="true">
   <id>ro.andrei.ideprofiles</id>
   <name>Automatic Project Plugins</name>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <vendor>IDE Project Profiles contributors</vendor>
   <description>Automatically selects installed plugins for each project and opens it in an isolated IntelliJ process. Uses the normal IntelliJ Open and Recent Projects workflow.</description>
-  <idea-version since-build="263.7307.200" until-build="263.7307.200"/>
+  <idea-version since-build="263.7307.200" until-build="263.*"/>
   <depends>com.intellij.modules.platform</depends>
   <extensions defaultExtensionNs="com.intellij">
     <applicationInitializedListener implementation="ro.andrei.ideprofiles.ProfileStartup" order="first"/>
