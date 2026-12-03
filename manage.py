@@ -7,11 +7,29 @@ ROOT=Path(__file__).resolve().parent
 HOME=Path.home()
 SUPPORT=HOME/'Library/Application Support/IDE Project Profiles'
 IDE=Path(os.environ.get('IDE_PROFILES_IDEA_APP','/Applications/IntelliJ IDEA.app'))/'Contents'
-CURSOR=Path(os.environ.get('IDE_PROFILES_CURSOR_APP','/Applications/Cursor.app'))/'Contents/Resources/app/bin/cursor'
 AGENTS=HOME/'Library/LaunchAgents/intellij-project-profiles'
 REPO='https://github.com/andreizb/ide-project-profiles'
 PLUGIN_ID='ro.andrei.ideprofiles'
 PLUGIN_JAR=Path('lib/automatic-project-plugins.jar')
+
+def desktop_cli(applications=Path('/Applications')):
+    override = os.environ.get('IDE_PROFILES_GROK_BUILD_APP') or os.environ.get('IDE_PROFILES_CURSOR_APP')
+    bundles = [Path(override)] if override else [applications / 'Grok Build.app', applications / 'Cursor.app']
+    for bundle in bundles:
+        if not bundle.exists():
+            continue
+        for command in ('grok-build', 'cursor'):
+            cli = bundle / 'Contents/Resources/app/bin' / command
+            if cli.is_file() and os.access(cli, os.X_OK):
+                return cli
+        raise RuntimeError(f'No Grok Build desktop CLI in {bundle}.')
+
+def desktop_registry(cli):
+    product = json.loads((cli.parents[1] / 'product.json').read_text())
+    folder = product['dataFolderName']
+    if not folder or folder in ('.', '..') or Path(folder).name != folder:
+        raise RuntimeError('Invalid desktop dataFolderName in product.json.')
+    return HOME / folder / 'extensions/extensions.json'
 
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def run(args,**kw):return subprocess.run([str(a) for a in args],check=True,**kw)
@@ -81,20 +99,21 @@ def verify():
    assert hashlib.sha256(z.read('com/intellij/openapi/project/impl/ProjectManagerImpl.class')).hexdigest()==target['sha256'],'IDE opening class changed: rerun the GitHub installer'
   core_probe()
  if 'cursor' in receipt:
-  d=receipt['cursor'];registry=json.loads((HOME/'.cursor/extensions/extensions.json').read_text());entry=next(e for e in registry if e['identifier']['id'].lower()==d['id'])
+  d=receipt['cursor'];registry=json.loads(Path(d.get('registry',HOME/'.cursor/extensions/extensions.json')).read_text());entry=next(e for e in registry if e['identifier']['id'].lower()==d['id'])
   path=Path(entry['location']['path']);assert json.loads((path/'package.json').read_text())['version']==d['version'];assert digest(path/'dist/extension.js')==d['bundleSha256']
-  print('PASS: Cursor native extension registry and installed bundle verified')
+  print('PASS: Grok Build native extension registry and installed bundle verified')
  print('PASS: installed components work without the source checkout')
  return receipt
 
 def install():
  if sys.platform!='darwin':raise RuntimeError('This installer targets macOS.')
  info=ide_info() if (IDE/'Resources/product-info.json').exists() else None
- has_cursor=CURSOR.is_file()
- if not info and not has_cursor:raise RuntimeError('Install IntelliJ IDEA and/or Cursor first.')
+ cli=desktop_cli()
+ if not info and not cli:raise RuntimeError('Install IntelliJ IDEA and/or Grok Build first.')
  # Native plugin replacement requires IntelliJ to be closed; never force-close user work.
- processes=subprocess.check_output(['ps','-axo','comm=,args='],text=True)
- if info and any(l.startswith(str(IDE/'MacOS/idea')) and 'stdioMcpServer' not in l for l in processes.splitlines()):raise RuntimeError('Quit IntelliJ completely, then rerun this command. Your open work was not changed.')
+ if info:
+  processes=subprocess.check_output(['ps','-axo','comm=,args='],text=True)
+  if any(l.startswith(str(IDE/'MacOS/idea')) and 'stdioMcpServer' not in l for l in processes.splitlines()):raise RuntimeError('Quit IntelliJ completely, then rerun this command. Your open work was not changed.')
  env=os.environ.copy();env['npm_config_cache']=str(ROOT/'.npm-cache');env['TMPDIR']=str(ROOT/'.tmp');Path(env['TMPDIR']).mkdir(exist_ok=True)
  if info:
   run([sys.executable,ROOT/'build.py'],env=env);run([sys.executable,ROOT/'run_tests.py'],env=env)
@@ -102,15 +121,15 @@ def install():
   if not plugin_supports(descriptor,info['buildNumber']):raise RuntimeError('Built plugin does not support this IntelliJ build.')
  else:
   descriptor=ET.parse(ROOT/'src/plugin/META-INF/plugin.xml').getroot()
- if has_cursor:
-  if not shutil.which('npm') or not shutil.which('node'):raise RuntimeError('Node.js 22+ and npm are required for the Cursor source build.')
+ if cli:
+  if not shutil.which('npm') or not shutil.which('node'):raise RuntimeError('Node.js 22+ and npm are required for the Grok Build source build.')
   run(['npm','ci','--ignore-scripts','--no-audit','--no-fund'],cwd=ROOT/'cursor',env=env)
   for task in ['typecheck','build','test']:run(['npm','run',task],cwd=ROOT/'cursor',env=env)
   run([sys.executable,ROOT/'cursor/pack.py'],env=env)
  SUPPORT.mkdir(parents=True,exist_ok=True,mode=0o700)
  stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f');backup=SUPPORT/'backups'/stamp;backup.mkdir(mode=0o700,parents=True)
- previous=SUPPORT/'installation.json'
- if previous.exists():shutil.copy2(previous,backup/'installation.json')
+ for name in ('installation.json', 'manage.py', 'verification.json'):
+  if (SUPPORT/name).is_file():shutil.copy2(SUPPORT/name,backup/name)
  result={'version':descriptor.findtext('version'),'repository':REPO,'sourceCommit':os.environ.get('IDE_PROFILES_SOURCE_COMMIT','local-development'),'installedAt':stamp,'backup':str(backup)}
  if info:
   AGENTS.mkdir(parents=True,exist_ok=True,mode=0o700);config=config_dir();vm=vm_file();old=vm.read_bytes() if vm.exists() else b''
@@ -131,25 +150,37 @@ def install():
   result['intellij']={'build':info['buildNumber'],'id':descriptor.findtext('id'),'version':descriptor.findtext('version'),'vmOptions':str(vm),'sha256':{str(p):digest(p) for p in [AGENTS/'profile-agent.jar',AGENTS/'profile-bridge.jar',target/PLUGIN_JAR]}}
   # Retain compatibility with the earlier local uninstall helper, without obsolete source paths.
   write_json(AGENTS/'installation.json',{'installedAt':stamp,'ideBuild':info['buildNumber'],'agent':str(AGENTS/'profile-agent.jar'),'pluginDirectory':str(target),'vmOptions':str(vm),'vmOptionsBackup':str(backup/'idea.vmoptions'),'originalVmOptionsSha256':hashlib.sha256(old).hexdigest(),'installedVmOptionsSha256':digest(vm),'artifacts':{n:digest(AGENTS/n) for n in ['profile-agent.jar','profile-bridge.jar']}})
- if has_cursor:
-  registry=HOME/'.cursor/extensions/extensions.json';before=json.loads(registry.read_text()) if registry.exists() else [];write_json(backup/'cursor-extensions.json',before)
-  run([CURSOR,'--install-extension',ROOT/'cursor/dist/automatic-project-extensions.vsix','--force'],cwd=CURSOR.parent)
+ if cli:
+  registry=desktop_registry(cli);before=json.loads(registry.read_text()) if registry.exists() else [];write_json(backup/'cursor-extensions.json',before)
+  # Target the local desktop even if the installer runs in a forwarded terminal.
+  cli_env=os.environ.copy()
+  cli_env.pop('VSCODE_IPC_HOOK_CLI',None)
+  data_dir = os.environ.get('IDE_PROFILES_GROK_BUILD_USER_DATA_DIR')
+  profile_args = ['--user-data-dir', data_dir] if data_dir else []
+  run([cli,*profile_args,'--extensions-dir',registry.parent,'--install-extension',ROOT/'cursor/dist/automatic-project-extensions.vsix','--force'],env=cli_env,cwd=cli.parent)
   after=json.loads(registry.read_text());owned='andrei-local.automatic-project-extensions';old_other={e['identifier']['id'].lower():e['version'] for e in before if e['identifier']['id'].lower()!=owned};new_other={e['identifier']['id'].lower():e['version'] for e in after if e['identifier']['id'].lower()!=owned}
-  if old_other!=new_other:raise RuntimeError('An unrelated Cursor extension changed during install; the registry baseline is backed up for inspection.')
-  entry=next(e for e in after if e['identifier']['id'].lower()==owned);location=Path(entry['location']['path']);result['cursor']={'id':owned,'version':entry['version'],'location':str(location),'bundleSha256':digest(location/'dist/extension.js')}
+  if old_other!=new_other:raise RuntimeError('An unrelated Grok Build extension changed during install; the registry baseline is backed up for inspection.')
+  entry = next(e for e in after if e['identifier']['id'].lower() == owned)
+  location = Path(entry['location']['path'])
+  built_version = json.loads((ROOT/'cursor/package.json').read_text())['version']
+  built_hash = digest(ROOT/'cursor/dist/extension.js')
+  if entry['version'] != built_version or digest(location/'dist/extension.js') != built_hash:
+   raise RuntimeError('Grok Build registered a different version or bundle than the VSIX just built.')
+  result['cursor'] = {'id':owned, 'registry':str(registry), 'version':built_version,
+                      'location':str(location), 'bundleSha256':built_hash}
  write_json(SUPPORT/'installation.json',result)
  # Installed maintenance code contains no build tree or dependency cache.
  atomic(SUPPORT/'manage.py',Path(__file__).read_bytes())
  verify()
- if has_cursor:run([sys.executable,ROOT/'cursor/verify_host.py',result['cursor']['location']])
- write_json(SUPPORT/'verification.json',{'verifiedAt':datetime.datetime.now().isoformat(),'sourceCommit':result['sourceCommit'],'installedAgentProbe':bool(info),'cursorHostProbe':has_cursor,'passed':True})
+ if cli:run([sys.executable,ROOT/'cursor/verify_host.py',result['cursor']['location'],cli])
+ write_json(SUPPORT/'verification.json',{'verifiedAt':datetime.datetime.now().isoformat(),'sourceCommit':result['sourceCommit'],'installedAgentProbe':bool(info),'cursorHostProbe':bool(cli),'passed':True})
  print('Installation verified. Temporary source, dependencies and build output will now be removed by the bootstrap.')
 
 def uninstall():
  receipt=json.loads((SUPPORT/'installation.json').read_text())
  if 'cursor' in receipt:
   # Workspace choices are user-owned data; never silently clear every workspace database.
-  raise RuntimeError('Use Enable All Extensions Here in each managed Cursor workspace first, then uninstall the Cursor extension from its native UI. IntelliJ files were not changed.')
+  raise RuntimeError('Use Enable All Extensions Here in each managed Grok Build workspace first, then uninstall the Grok Build extension from its native UI. IntelliJ files were not changed.')
  if 'intellij' in receipt:
   d=receipt['intellij'];p=Path(d['vmOptions']);flag='-javaagent:'+str(AGENTS/'profile-agent.jar');atomic(p,('\n'.join(l for l in p.read_text().splitlines() if l!=flag)+'\n').encode());target=config_dir()/'plugins/automatic-project-plugins';backup=SUPPORT/'backups'/('uninstall-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));backup.mkdir(parents=True);shutil.move(str(target),backup/'automatic-project-plugins')
  print('IntelliJ integration removed. Project data and inactive agent JARs remain for safe rollback.')

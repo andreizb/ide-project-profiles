@@ -27,7 +27,7 @@ const SUFFIX: Record<StatusKind, string> = {
 	pending: ' $(sync)',
 	notApplied: ' (not applied)',
 	ignored: '',
-	unsupported: '',
+	unsupported: ' (report only)',
 };
 
 const NOTES: Record<StatusKind, string> = {
@@ -35,7 +35,7 @@ const NOTES: Record<StatusKind, string> = {
 	pending: 'The workspace changed. Click to update its extensions (the window reloads).',
 	notApplied: 'Click to disable the extensions this workspace does not need (the window reloads).',
 	ignored: 'Auto Disable Extensions is paused for this workspace.',
-	unsupported: 'This VS Code version does not allow changing extensions this way. Detection still works.',
+	unsupported: 'Open Extension Report for recommendations. Use Enable (Workspace) or Disable (Workspace) in the Extensions view.',
 };
 
 export class StatusBar implements vscode.Disposable {
@@ -53,11 +53,11 @@ export class StatusBar implements vscode.Disposable {
 		const tip = new vscode.MarkdownString(undefined, true);
 		tip.appendMarkdown(`**Auto Disable Extensions**\n\n`);
 		tip.appendMarkdown(`Detected: ${info.techs.length > 0 ? info.techs.join(', ') : 'nothing specific'}\n\n`);
-		if (info.disabled > 0) {
+		if (info.kind !== 'unsupported' && info.disabled > 0) {
 			tip.appendMarkdown(`${info.disabled} extension(s) auto-disabled in this workspace.\n\n`);
 		}
 		tip.appendMarkdown(NOTES[info.kind]);
-		if (info.disabled > 0) {
+		if (info.kind !== 'unsupported' && info.disabled > 0) {
 			tip.appendMarkdown('\n\nThey show as "Disabled (Workspace)" in the Extensions view. '
 				+ 'Enabling one there is remembered for this workspace.');
 		}

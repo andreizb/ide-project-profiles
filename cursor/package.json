@@ -2,7 +2,7 @@
   "name": "automatic-project-extensions",
   "displayName": "Automatic Project Extensions",
   "description": "Select installed extensions independently for each local workspace.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "andrei-local",
   "license": "MIT",
   "icon": "images/icon.png",

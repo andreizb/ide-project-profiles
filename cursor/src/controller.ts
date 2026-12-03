@@ -77,7 +77,7 @@ export class Controller implements vscode.Disposable {
 			return;
 		}
 		if (!this.enablement) {
-			this.output.warn('this VS Code version does not allow changing extension enablement; detection only');
+			this.output.warn('Report only: workspace extension changes are unavailable in this host.');
 		}
 		await this.refresh();
 		await this.syncUserToggles();
@@ -139,7 +139,7 @@ export class Controller implements vscode.Disposable {
 
 	/** Whether applying would change anything. */
 	private async needsChange(): Promise<boolean> {
-		if (!this.key || !this.plan || !this.hasSignal()) {
+		if (!this.enablement || !this.key || !this.plan || !this.hasSignal()) {
 			return false;
 		}
 		const ws = await this.store.workspace(this.key);
@@ -290,7 +290,7 @@ export class Controller implements vscode.Disposable {
 		if (this.enablement) {
 			return false;
 		}
-		void vscode.window.showErrorMessage('Auto Disable Extensions cannot change extensions in this VS Code version. Detection and the report still work.');
+		void vscode.window.showErrorMessage('Open Extension Report for recommendations, then use Enable (Workspace) or Disable (Workspace) in the Extensions view.');
 		return true;
 	}
 
@@ -356,6 +356,8 @@ export class Controller implements vscode.Disposable {
 		await this.refresh();
 		if (await this.needsChange()) {
 			await this.promptApply();
+		} else if (!this.enablement) {
+			await this.showReport();
 		} else {
 			void vscode.window.showInformationMessage(`Auto Disable Extensions: ${this.detection?.techs.join(', ') || 'nothing specific'} detected. Extensions are up to date.`);
 		}
@@ -390,6 +392,7 @@ export class Controller implements vscode.Disposable {
 		}
 		const content = extensionReport({
 			workspace: vscode.workspace.name ?? this.key,
+			reportOnly: !this.enablement,
 			installed: this.inventory,
 			detection: this.detection,
 			plan: this.plan,
@@ -409,17 +412,17 @@ export class Controller implements vscode.Disposable {
 			{ label: '$(table) Extension Report', run: () => this.showReport() },
 			{ label: '$(refresh) Re-detect Technologies', run: () => this.redetect() },
 		);
-		items.push(
-			{ label: '$(add) Keep an Extension Enabled Here…', run: () => this.pickExtensionRule('include') },
-			{ label: '$(remove) Disable an Extension Here…', run: () => this.pickExtensionRule('exclude') },
-		);
-		if ((ws.disabledByUs?.length ?? 0) > 0) {
-			items.push({ label: '$(discard) Enable All Extensions Here', run: () => this.revert() });
+		if (this.enablement) {
+			items.push(
+				{ label: '$(add) Keep an Extension Enabled Here…', run: () => this.pickExtensionRule('include') },
+				{ label: '$(remove) Disable an Extension Here…', run: () => this.pickExtensionRule('exclude') },
+			);
+			if ((ws.disabledByUs?.length ?? 0) > 0) {
+				items.push({ label: '$(discard) Enable All Extensions Here', run: () => this.revert() });
+			}
+			items.push({ label: '$(debug-restart) Reset This Workspace', run: () => this.resetWorkspace() });
 		}
-		items.push(
-			{ label: '$(debug-restart) Reset This Workspace', run: () => this.resetWorkspace() },
-			{ label: '$(gear) Settings', run: () => vscode.commands.executeCommand('workbench.action.openSettings', 'autoDisableExtensions') },
-		);
+		items.push({ label: '$(gear) Settings', run: () => vscode.commands.executeCommand('workbench.action.openSettings', 'autoDisableExtensions') });
 		const picked = await vscode.window.showQuickPick(items, { placeHolder: `Auto Disable Extensions — ${this.detection?.techs.join(', ') || 'no technologies detected'}` });
 		await picked?.run();
 	}

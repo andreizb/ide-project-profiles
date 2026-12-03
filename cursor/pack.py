@@ -16,4 +16,4 @@ with zipfile.ZipFile(r/'dist/automatic-project-extensions.vsix','w',zipfile.ZIP_
  z.writestr('[Content_Types].xml',content);z.writestr('extension.vsixmanifest',ET.tostring(root,encoding='utf-8',xml_declaration=True))
  for n in ['package.json','README.md','LICENSE.upstream','dist/extension.js','images/icon.png','images/icon.svg']:z.write(r/n,'extension/'+n)
  z.writestr('extension/THIRD_PARTY_NOTICES.txt','\n\n'.join(notices))
-print('Built Cursor VSIX from TypeScript source')
+print('Built Grok Build VSIX from TypeScript source')

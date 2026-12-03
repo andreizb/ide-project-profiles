@@ -41,7 +41,14 @@ function identifiers(value: unknown): ExtensionIdentifier[] {
 export class WorkspaceEnablement {
 	private constructor(private readonly channel: StorageChannel) {}
 
-	static from(workspaceState: vscode.Memento): WorkspaceEnablement | undefined {
+	static from(workspaceState: vscode.Memento, appName: string, apiVersion: string): WorkspaceEnablement | undefined {
+		// Grok Build 3.32.25 still reports "Cursor". This API generation did not
+		// retain workspace changes in the native host. Keep existing choices intact.
+		const [major = 0, minor = 0] = apiVersion.split('.').map(Number);
+		if ((appName === 'Cursor' || appName === 'Grok Build') &&
+			(major > 1 || (major === 1 && minor >= 147))) {
+			return undefined;
+		}
 		const local = workspaceState as unknown as { _storage?: unknown; _shared?: boolean };
 		return local._shared === false && isStorageChannel(local._storage) ? new WorkspaceEnablement(local._storage) : undefined;
 	}
@@ -64,7 +71,7 @@ export class WorkspaceEnablement {
 		const expected = list.map(e => e.id.toLowerCase()).sort();
 		if (JSON.stringify(actual) !== JSON.stringify(expected)) {
 			await this.channel.setValue(false, DISABLED_KEY, previous.length ? previous : undefined);
-			throw new Error('Cursor did not retain workspace settings; previous state restored');
+			throw new Error('Grok Build did not retain workspace settings; previous state restored');
 		}
 	}
 }

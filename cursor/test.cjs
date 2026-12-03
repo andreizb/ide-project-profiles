@@ -10,10 +10,13 @@ const installed=[ext('redhat.java',{contributes:{languages:[{id:'java',extension
  }
  const local=[],global=[{id:'manual.global'}],writes=[];
  const channel={initializeExtensionStorage:async shared=>shared?global:local,setValue:async(shared,key,value)=>{writes.push(shared);assert.equal(shared,false);local.splice(0,local.length,...(value||[]));}};
- assert.equal(t.WorkspaceEnablement.from({_shared:true,_storage:channel}),undefined);
- await t.WorkspaceEnablement.from({_shared:false,_storage:channel}).setWorkspaceDisabled([{id:'auto.off'}]);assert.deepEqual(global,[{id:'manual.global'}]);assert.deepEqual(writes,[false]);
+ assert.equal(t.WorkspaceEnablement.from({_shared:true,_storage:channel},'Cursor','1.128.0'),undefined);
+ await t.WorkspaceEnablement.from({_shared:false,_storage:channel},'Cursor','1.128.0').setWorkspaceDisabled([{id:'auto.off'}]);assert.deepEqual(global,[{id:'manual.global'}]);assert.deepEqual(writes,[false]);
+ for (const app of ['Cursor', 'Grok Build']) {
+  assert.equal(t.WorkspaceEnablement.from({_shared:false,_storage:channel},app,'1.147.0'),undefined);
+ }
  let reads=0;const restored=[];const incompatible={initializeExtensionStorage:async()=>++reads===1?[]:[{id:'wrong'}],setValue:async(s,k,v)=>restored.push(v)};
- await assert.rejects(()=>t.WorkspaceEnablement.from({_shared:false,_storage:incompatible}).setWorkspaceDisabled([{id:'auto.off'}]),/restored/);assert.equal(restored.at(-1),undefined);
+ await assert.rejects(()=>t.WorkspaceEnablement.from({_shared:false,_storage:incompatible},'Cursor','1.128.0').setWorkspaceDisabled([{id:'auto.off'}]),/restored/);assert.equal(restored.at(-1),undefined);
  assert.deepEqual(t.nextDisabledList([{id:'manual.off',uuid:'keep'},{id:'auto.off'}],['auto.off'],['next.off']).list,[{id:'manual.off',uuid:'keep'},{id:'next.off'}]);
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'profile-state-'));try{
   const a=new t.StateStore(path.join(dir,'a/state.json')),b=new t.StateStore(path.join(dir,'b/state.json'));
