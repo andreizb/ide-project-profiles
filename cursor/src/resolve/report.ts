@@ -8,6 +8,7 @@ import { classify, type ClassifyContext } from './classify';
 
 export interface ReportInput {
 	workspace: string;
+	reportOnly: boolean;
 	installed: InstalledExtension[];
 	detection: Detection;
 	plan: Plan;
@@ -74,6 +75,7 @@ export function extensionReport(input: ReportInput): string {
 	const here = rows.filter(r => r.here).length;
 	const lines = [
 		'# Auto Disable Extensions — Report',
+		...(input.reportOnly ? ['', 'Report only. Apply recommendations in the Extensions view using Enable (Workspace) or Disable (Workspace).'] : []),
 		'',
 		`- **Workspace:** ${input.workspace}`,
 		`- **Technologies:** ${detection.techs.join(', ') || '—'}`,

@@ -12,11 +12,15 @@ For Marketplace preparation, review the current naming and approval rules and ho
 
 Do not treat IntelliJ Home as a user project. Do not toggle process-global plugins inside a process containing another user project. Preserve the normal trust prompt. Never copy someone else's credentials into fixtures. Defer paid-feature UI checks if licensing is not active; the source and installed-agent checks require no paid account.
 
-## Cursor fork
+## Grok Build desktop extension
 
 `cursor/UPSTREAM.json` pins the original MIT source. The fork is editable TypeScript, not patches against a generated bundle. `package-lock.json` locks runtime and build tools with npm integrity hashes. Run `npm ci --ignore-scripts`, typecheck, build and tests. Package the runtime with `pack.py`; generated bundles/VSIX stay out of Git. Keep `andrei-local.automatic-project-extensions` stable to preserve existing configuration/history. The name is an upgrade identifier, not a credential.
 
-The internal workspace channel must have `_shared === false`. Never write the global disabled list. Verify writes and restore on mismatch. `verify_host.py` clones only the installed component into disposable native Cursor hosts with synthetic language extensions; it checks three concurrent workspaces and removes its own test processes/files.
+The current macOS bundle ships `bin/grok-build`, an executable named `Cursor` and a `.cursor` data directory. The installer also accepts `IDE_PROFILES_GROK_BUILD_APP` for a nonstandard bundle location and retains `IDE_PROFILES_CURSOR_APP` for existing scripts. Keep the `cursor` receipt key for earlier installations.
+
+Grok Build 3.32.25 reports `Cursor` through its extension API. Its VS Code 1.147.0 host did not retain workspace enablement writes. On this API generation and later the extension detects and reports recommendations without changing enablement. Revalidate native workspace support before enabling writes on newer builds.
+
+On older compatible builds the internal workspace channel must have `_shared === false`. Never write the global disabled list. Verify writes and restore on mismatch. `verify_host.py` clones only the installed component into disposable native Grok Build hosts with synthetic language extensions; it checks three concurrent workspaces and removes its own test processes/files.
 
 ## Installer and publication
 

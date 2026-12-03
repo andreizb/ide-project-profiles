@@ -64,7 +64,7 @@ def main():
                 return run(args, **kwargs)
 
         with patch.multiple(manage, HOME=home, SUPPORT=support, AGENTS=agent, IDE=idea,
-                            CURSOR=home / 'missing-cursor', run=run_prebuilt), \
+                            desktop_cli=lambda: None, run=run_prebuilt), \
              patch.object(sys, 'platform', 'darwin'), \
              patch.dict(os.environ, {'IDEA_VM_OPTIONS': str(vm)}):
             manage.install()

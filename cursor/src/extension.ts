@@ -25,7 +25,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 	// Every window owns its workspace decision history.
 	const store = new StateStore(join((context.storageUri ?? context.globalStorageUri).fsPath, 'state.json'));
-	controller = new Controller(paths, WorkspaceEnablement.from(context.workspaceState), store, selfId, output);
+	controller = new Controller(paths, WorkspaceEnablement.from(context.workspaceState, vscode.env.appName, vscode.version), store, selfId, output);
 	context.subscriptions.push(controller);
 
 	const commands: Record<string, () => unknown> = {

@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   cursor-and-installer:
+    name: Grok Build and installer
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -21,7 +22,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund && npm run typecheck && npm run build && npm test
         working-directory: cursor
       - run: bash -n install.sh && python3 -m py_compile manage.py build.py run_tests.py cursor/pack.py cursor/verify_host.py
-      - run: python3 tests/test_installer_transport.py
+      - run: python3 -m unittest discover -s tests -p "test_*.py"
   intellij-compatibility:
     runs-on: ubuntu-latest
     timeout-minutes: 40
